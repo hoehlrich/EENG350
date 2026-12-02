@@ -67,6 +67,7 @@ extern SerialSim Serial;
 
 struct WireSim {
     void begin(int) {}
+    void end();                         // also clears a simulated lockup (i2c_lockups)
     void onReceive(void (*callback)(int));
     int available();
     int read();

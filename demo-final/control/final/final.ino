@@ -338,6 +338,15 @@ uint8_t last_count = 0;
 float cam_angle_deg = 0, cam_distance_m = 0;
 
 float run_start = 0;                    // time of the go
+
+// The Pi sends a message every camera frame (about 20 a second), even with
+// no marker in view. If none gets through for I2C_SILENT_S, the Arduino's
+// I2C hardware has locked up (seen on the robot Dec 2: after that, nothing
+// got through until a reset, and the robot searched forever while the
+// camera could see the marker). Restarting I2C clears it.
+const float I2C_SILENT_S = 0.5;
+float last_message_time = 0;
+unsigned int i2c_restarts = 0;
 bool finished = false;
 unsigned int pass_count = 0;
 
@@ -639,6 +648,30 @@ void arrive(float t) {
     Serial.println(votes_none);
 }
 
+// I2C slave with the internal 5 V pull-ups off (the Pi has its own)
+void startI2C() {
+    Wire.begin(I2C_ADDRESS);
+    digitalWrite(SDA, LOW);
+    digitalWrite(SCL, LOW);
+    Wire.onReceive(receiveEvent);
+}
+
+// No message from the Pi for I2C_SILENT_S: turn the I2C hardware off and on
+void checkI2C(float t) {
+    if (t - last_message_time < I2C_SILENT_S) return;
+    Wire.end();
+    startI2C();
+    i2c_restarts++;
+    last_message_time = t;              // give it another I2C_SILENT_S
+    if (stage != WAIT && stage != DONE) {
+        Serial.print(F("# no camera messages for "));
+        Serial.print(I2C_SILENT_S, 1);
+        Serial.print(F(" s, restarted I2C (restart "));
+        Serial.print(i2c_restarts);
+        Serial.println(')');
+    }
+}
+
 void setup() {
     Serial.begin(115200);
     pinMode(EN_PIN, OUTPUT);
@@ -654,11 +687,7 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(ENC_A_PIN[0]), encoder1ISR, CHANGE);
     attachInterrupt(digitalPinToInterrupt(ENC_A_PIN[1]), encoder2ISR, CHANGE);
 
-    // I2C slave with the internal 5 V pull-ups off (the Pi has its own)
-    Wire.begin(I2C_ADDRESS);
-    digitalWrite(SDA, LOW);
-    digitalWrite(SCL, LOW);
-    Wire.onReceive(receiveEvent);
+    startI2C();
 
     for (int i = 0; i < HISTORY_LEN; i++) {
         rho_history[i] = 0;
@@ -720,6 +749,8 @@ void loop() {
     // READ) only readings that agree with it count.
     FrameMsg frame;
     bool fresh = readFrame(frame);
+    if (fresh) last_message_time = t;
+    checkI2C(t);
     bool chose = false;
     Candidate best;
     if (fresh) {

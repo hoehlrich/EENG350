@@ -125,6 +125,14 @@ arrives 0.35 s after it stops.
   present speed, so it never slowed down, and in the simulator the robot
   drove into the card. Demo 2 got away with it because its home-printed
   markers read long.
+- **I2C lockups:** if no message has arrived from the Pi for `I2C_SILENT_S`
+  (0.5 s), the sketch turns its I2C off and on and prints
+  `# no camera messages ... restarted I2C`. The Pi sends a message every
+  frame, even with no marker in view, so silence means trouble. On the robot
+  (Dec 2) the link locked up 1 to 2 s into two runs, and nothing got through
+  until the Arduino was reset, so the robot searched forever while the camera
+  could see the marker. The simulator can lock it up on purpose:
+  `run_sim.py i2c_lockups=2` does it every 2 s.
 - **Driver faults** are forgotten after `FAULT_MEMORY_S` (10 s), so a few
   transient faults over a long run don't leave the motors off.
 - **Go and stop:** the sketch waits for `g` on the USB serial port

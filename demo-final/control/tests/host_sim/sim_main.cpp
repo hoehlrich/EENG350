@@ -87,6 +87,9 @@ struct Settings {
     double none_range = 1.2;      // m, "no arrow" only reported this close
     double none_miss = 0.3;       // chance a frame reports a card with no arrow as unknown
     double none_false = 0.0;      // chance a frame reports a card WITH an arrow as having none
+    // The Arduino's I2C locking up (seen on the robot): every this many
+    // seconds (0 = never) it stops taking messages until the sketch restarts it
+    double i2c_lockups = 0;
 };
 Settings set;
 std::string course_path, trace_path, serial_path;
@@ -108,6 +111,7 @@ const Name NAMES[] = {
     {"arrow_range", &set.arrow_range}, {"arrow_max_view_deg", &set.arrow_max_view_deg},
     {"arrow_miss", &set.arrow_miss}, {"arrow_wrong", &set.arrow_wrong},
     {"none_range", &set.none_range}, {"none_miss", &set.none_miss}, {"none_false", &set.none_false},
+    {"i2c_lockups", &set.i2c_lockups},
 };
 
 // ------------------------------ the robot's wiring --------------------------
@@ -156,6 +160,9 @@ std::mt19937 rng;
 uint8_t wire_buffer[32];
 int wire_length = 0, wire_position = 0;
 void (*wire_callback)(int) = nullptr;
+bool wire_locked = false;
+double next_lockup = -1;
+int lockups = 0, i2c_restarts_seen = 0;
 std::deque<char> serial_in;
 bool go_sent = false;
 
@@ -327,7 +334,17 @@ void step() {
         next_frame_time += set.frame_period;
         takeFrame(time);
     }
+    if (set.i2c_lockups > 0 && next_lockup < 0) next_lockup = set.go_time + set.i2c_lockups;
+    if (next_lockup > 0 && time >= next_lockup) {
+        wire_locked = true;
+        lockups++;
+        next_lockup = time + set.i2c_lockups;
+    }
     while (!in_flight.empty() && in_flight.front().arrive_time <= time) {
+        if (wire_locked) {                    // lost, as on the robot
+            in_flight.pop_front();
+            continue;
+        }
         memcpy(wire_buffer, in_flight.front().bytes, 22);
         wire_length = 22;
         wire_position = 0;
@@ -420,6 +437,10 @@ WireSim Wire;
 void WireSim::onReceive(void (*callback)(int)) { sim::wire_callback = callback; }
 int WireSim::available() { return sim::wire_length - sim::wire_position; }
 int WireSim::read() { return sim::wire_buffer[sim::wire_position++]; }
+void WireSim::end() {
+    sim::wire_locked = false;
+    sim::i2c_restarts_seen++;
+}
 
 // ------------------------------ the sketch ----------------------------------
 #include SKETCH
@@ -496,12 +517,13 @@ int main(int argc, char **argv) {
     if (end.empty()) end = sim::finished ? sim::sketch_reason : "timeout";
     std::string times;
     for (double tr : sim::reach_times) times += (times.empty() ? "" : ",") + std::to_string(tr).substr(0, 6);
-    printf("reached=%d total=%d t_last=%.2f end=%s end_marker=%d end_time=%.2f sketch_markers=%d first_move=%.2f min_clear=%.3f stops=%s times=%s\n",
+    printf("reached=%d total=%d t_last=%.2f end=%s end_marker=%d end_time=%.2f sketch_markers=%d first_move=%.2f min_clear=%.3f stops=%s lockups=%d i2c_restarts=%d times=%s\n",
            sim::next_marker, sim::path_length,
            sim::reach_times.empty() ? -1.0 : sim::reach_times.back(), end.c_str(), sim::end_marker, sim::end_time,
            sim::sketch_markers,
            sim::first_move_time < 0 ? -1.0 : sim::first_move_time - sim::set.go_time, sim::min_clearance,
-           sim::stop_distances.empty() ? "-" : sim::stop_distances.c_str(), times.empty() ? "-" : times.c_str());
+           sim::stop_distances.empty() ? "-" : sim::stop_distances.c_str(), sim::lockups, sim::i2c_restarts_seen,
+           times.empty() ? "-" : times.c_str());
     if (sim::trace_file) fclose(sim::trace_file);
     if (sim::serial_file) fclose(sim::serial_file);
     return 0;

@@ -242,14 +242,19 @@ def make_message(markers, seq):
     return list(payload) + [sum(payload) & 0xFF]
 
 
+last_send_error = ""                    # why the last failed send failed, for the terminal
+
+
 def send(bus, data):
     # ID byte + 21 data bytes = the 22 bytes final.ino expects
+    global last_send_error
     if bus is None:
         return False
     try:
         bus.write_i2c_block_data(ARDUINO_ADDRESS, MARKER_MSG_ID, data)
         return True
-    except OSError:                     # Arduino resetting or unplugged
+    except OSError as e:                # Arduino resetting, unplugged, or its I2C locked up
+        last_send_error = str(e)
         return False
 
 # ----------------------------------------------------
@@ -320,7 +325,8 @@ def main():
             if now - last_print >= 2:
                 fps = frames / (now - last_print)
                 text = "  ".join(f"{s[0]:6.2f} deg {s[1]:5.3f} m {ARROW_NAMES[s[2]]}" for s in seen)
-                print(f"{fps:4.1f} fps  sent {sent}/{frames}  " + (text or "no marker"))
+                failing = f" (I2C: {last_send_error})" if bus is not None and sent < frames else ""
+                print(f"{fps:4.1f} fps  sent {sent}/{frames}{failing}  " + (text or "no marker"))
                 frames = 0
                 sent = 0
                 last_print = now
