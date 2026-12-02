@@ -5,14 +5,20 @@ A course is a start pose and 5 to 8 markers in a 15 x 15 ft area (see
 demo-final/resources/FinalDemoInstructions.pdf):
 
   - the start is 2 to 5 ft from marker 1, facing anywhere
-  - the robot drives at each marker and stops STOP_FT short of it. The
-    next marker is 2 to 4.8 ft from it, 90 degrees the way the arrow points
-    (+-5 degrees of placement error) from the line from the previous marker
-    (from the start for marker 1), as in the figure in the instructions
-    (variant "marker"); or, a harder variant, 2 to 4.8 ft from where the
-    robot stopped, 90 degrees from the way it came (variant "stop")
-  - each card faces the previous marker (the start, for marker 1), +-10
-    degrees, as in the figure; in variant "stop", where the robot comes from
+  - the next marker is 2 to 4.8 ft away, 90 degrees the way the arrow
+    points, with +-5 degrees of placement error. 90 degrees from what
+    depends on the variant:
+      "turn" (the default): from the way the robot came, measured from where
+        it stops, as the instructions say: "the markers will be placed in a
+        pattern such that the following marker can be found if the robot
+        turns 90 degrees in the direction indicated by the arrow". Whoever
+        lays out the course doesn't know exactly where the robot stops, so
+        that is taken as 0.7 to 1.4 ft short of the marker, a different
+        guess for each marker. Each card faces where the robot comes from
+      "marker": from the line from the previous marker (from the start for
+        marker 1), as in the figure in the instructions, with each card
+        facing the previous marker. The robot stops STOP_FT short
+  - cards are turned +-10 degrees from that
   - the last card has no arrow
 
 A course is kept only if, at every point where the rules make a promise,
@@ -22,7 +28,7 @@ away; at the start, so is every marker but the first, in any direction; the stra
 marker (that would count as skipping it) or close to any card.
 
     python3 course.py --seed 4                print a course
-    python3 course.py --seed 4 --variant stop --others 2 > course.txt
+    python3 course.py --seed 4 --variant marker --others 2 > course.txt
 
 File format (meters, degrees), read by sim_main.cpp:
     start  x y heading
@@ -37,7 +43,8 @@ import random
 FT = 0.3048
 AREA = 15 * FT
 EDGE = 0.3                 # markers at least this far inside the area [m]
-STOP_FT = 1.0              # where the robot stops, as the sketch's STOP_DISTANCE_FT
+STOP_FT = 1.0              # variant "marker": where the robot stops
+LAYOUT_STOP_FT = (0.7, 1.4)  # variant "turn": where the course's maker thinks the robot stops
 FACING_DEG = 80            # a card counts as visible from within this angle of its front
 OTHERS_FT = 5.3            # "every other marker over 5 ft": by this much in these courses
 VIEW_DEG = 35              # after a turn, the rules promise nothing else within 5 ft this close
@@ -85,7 +92,8 @@ def try_course(rng, n, variant):
         approach = math.atan2(my - py, mx - px)
         markers.append({"x": mx, "y": my, "arrow": "N",
                         "facing": math.atan2(fy - my, fx - mx) + math.radians(rng.uniform(-10, 10))})
-        stops.append((mx - STOP_FT * FT * math.cos(approach), my - STOP_FT * FT * math.sin(approach)))
+        stop = STOP_FT if variant == "marker" else rng.uniform(*LAYOUT_STOP_FT)
+        stops.append((mx - stop * FT * math.cos(approach), my - stop * FT * math.sin(approach)))
 
     markers, stops, came_from = [], [], [(sx, sy)]
     add(markers, stops, sx, sy, m1x, m1y, sx, sy)
@@ -183,7 +191,7 @@ def add_others(rng, start, markers, stops, count):
     return others
 
 
-def generate(seed, variant="marker", others=0, n=None):
+def generate(seed, variant="turn", others=0, n=None):
     """A valid course (start, markers, others) for this seed."""
     rng = random.Random(seed)
     while True:
@@ -205,7 +213,7 @@ def to_text(start, markers, others=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--variant", choices=["marker", "stop"], default="marker")
+    parser.add_argument("--variant", choices=["turn", "marker"], default="turn")
     parser.add_argument("--others", type=int, default=0, help="markers not in the path")
     parser.add_argument("--markers", type=int, default=None, help="path length (default 5 to 8)")
     args = parser.parse_args()

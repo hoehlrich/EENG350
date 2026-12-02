@@ -9,7 +9,7 @@ the looks, stopping distance, finishing. It can't check what only the real
 robot knows: wheel slip, the real camera, lighting.
 
     python3 run_sim.py                          100 random courses
-    python3 run_sim.py --courses 300 --variant stop --others 2
+    python3 run_sim.py --courses 300 --variant marker --others 2
     python3 run_sim.py --courses 200 --restarts 0      first tries only
     python3 run_sim.py --seed 17 --show         one course, step by step
     python3 run_sim.py latency=0.45 detect_miss=0.5      a worse camera
@@ -137,7 +137,7 @@ def sweep(program, build_dir, args, settings):
         print(f"  time per marker (first tries that completed): median {statistics.median(per_marker):.1f} s, "
               f"90% {percentile(per_marker, 90):.1f} s, worst {max(per_marker):.1f} s")
     if stops:
-        print(f"  stopped from the marker (want {30.5:.1f} cm): {min(stops):.1f} to {max(stops):.1f} cm, "
+        print(f"  stopped from the marker (center to marker; 1.5 ft = 45.7 cm): {min(stops):.1f} to {max(stops):.1f} cm, "
               f"median {statistics.median(stops):.1f}")
     print(f"  closest to a card: {min(clearances) * 100:.1f} cm (10th percentile "
           f"{percentile(clearances, 10) * 100:.1f} cm)")
@@ -217,7 +217,8 @@ def main():
     parser = argparse.ArgumentParser(usage=__doc__)
     parser.add_argument("--courses", type=int, default=100)
     parser.add_argument("--seed", dest="first_seed", type=int, default=1, help="first course seed")
-    parser.add_argument("--variant", choices=["marker", "stop"], default="marker")
+    parser.add_argument("--variant", choices=["turn", "marker"], default="turn",
+                        help="course layout (see course.py): turn = as the instructions' text, marker = as their figure")
     parser.add_argument("--others", type=int, default=0, help="markers not in the path, per course")
     parser.add_argument("--restarts", type=int, default=2)
     parser.add_argument("--show", action="store_true", help="run one course (--seed) and show what happened")

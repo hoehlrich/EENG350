@@ -57,7 +57,8 @@
 // ------------------------------ the run -------------------------------------
 const bool  WAIT_FOR_GO      = true;     // true: start on 'g' over USB serial. false: START_DELAY_S after reset
 const float START_DELAY_S    = 0.2;      // only when WAIT_FOR_GO is false
-const float STOP_DISTANCE_FT = 1.0;      // stop with the center of rotation this far from each marker (must be < 1.5).
+const float STOP_DISTANCE_FT = 1.33;     // stop with the center of rotation this far from each marker (must be < 1.5).
+                                         // 1.0 stopped a little too close on the robot (Dec 2): 4 in more
                                          // The front of the robot (the camera lens) is 13 cm ahead of the center
 const int   MIN_PATH         = 5;        // the rules: 5 to 8 markers. A card with no arrow only ends
 const int   MAX_PATH         = 8;        // the run from the MIN_PATH-th marker on; the run always ends at MAX_PATH
