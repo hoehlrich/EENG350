@@ -117,10 +117,6 @@ const float READ_BACKUP_M   = 0.25;      // arrow unknown at the stop: back up t
                                          // out of the bottom of the picture closer than ~0.3 m) and look again
 const float READ_LOOK_S     = 0.8;
 const float TURN_DONE_TOL_DEG = 10.0;    // the turn ends this close to its target; the robot coasts the rest
-// While turning at the marker, also back up to this far behind the stop
-// point (taking back any overshoot). The next marker is along the line of
-// this card, so the robot drives off past its edge: this is the clearance
-const float TURN_BACKUP_M   = 0.10;      // (while it turns, so no extra time; more backs into the card before on short legs)
 // Each reading of the chosen marker moves its estimated position this
 // fraction of the way to the new reading (averaging out the camera's noise)
 const float MARKER_SMOOTH   = 0.35;
@@ -338,15 +334,6 @@ uint8_t last_count = 0;
 float cam_angle_deg = 0, cam_distance_m = 0;
 
 float run_start = 0;                    // time of the go
-
-// The Pi sends a message every camera frame (about 20 a second), even with
-// no marker in view. If none gets through for I2C_SILENT_S, the Arduino's
-// I2C hardware has locked up (seen on the robot Dec 2: after that, nothing
-// got through until a reset, and the robot searched forever while the
-// camera could see the marker). Restarting I2C clears it.
-const float I2C_SILENT_S = 0.5;
-float last_message_time = 0;
-unsigned int i2c_restarts = 0;
 bool finished = false;
 unsigned int pass_count = 0;
 
@@ -426,8 +413,8 @@ Candidate toOdometry(const Seen &s) {
 }
 
 // How far c is from where the robot stopped at the last marker (or started).
-// The robot backs up while it turns, but the rules' promise (next marker
-// under 5 ft, others over) is about the place it stopped
+// The rules' promise (next marker under 5 ft, others over) is about that
+// place; the robot may have moved a little since (the turn, READ)
 float fromStop(const Candidate &c) {
     return hypot(c.wx - from_x, c.wy - from_y);
 }
@@ -612,7 +599,6 @@ void decide(float t) {
     aim_phi = phi + rel;
     holdHere();
     phi_target = aim_phi;
-    rho_target = min(rho, marker_rho - TURN_BACKUP_M);
     startStage(TURN);
     Serial.print(F("# turning "));
     Serial.print(turn > 0 ? F("left ") : F("right "));
@@ -648,30 +634,6 @@ void arrive(float t) {
     Serial.println(votes_none);
 }
 
-// I2C slave with the internal 5 V pull-ups off (the Pi has its own)
-void startI2C() {
-    Wire.begin(I2C_ADDRESS);
-    digitalWrite(SDA, LOW);
-    digitalWrite(SCL, LOW);
-    Wire.onReceive(receiveEvent);
-}
-
-// No message from the Pi for I2C_SILENT_S: turn the I2C hardware off and on
-void checkI2C(float t) {
-    if (t - last_message_time < I2C_SILENT_S) return;
-    Wire.end();
-    startI2C();
-    i2c_restarts++;
-    last_message_time = t;              // give it another I2C_SILENT_S
-    if (stage != WAIT && stage != DONE) {
-        Serial.print(F("# no camera messages for "));
-        Serial.print(I2C_SILENT_S, 1);
-        Serial.print(F(" s, restarted I2C (restart "));
-        Serial.print(i2c_restarts);
-        Serial.println(')');
-    }
-}
-
 void setup() {
     Serial.begin(115200);
     pinMode(EN_PIN, OUTPUT);
@@ -687,7 +649,11 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(ENC_A_PIN[0]), encoder1ISR, CHANGE);
     attachInterrupt(digitalPinToInterrupt(ENC_A_PIN[1]), encoder2ISR, CHANGE);
 
-    startI2C();
+    // I2C slave with the internal 5 V pull-ups off (the Pi has its own)
+    Wire.begin(I2C_ADDRESS);
+    digitalWrite(SDA, LOW);
+    digitalWrite(SCL, LOW);
+    Wire.onReceive(receiveEvent);
 
     for (int i = 0; i < HISTORY_LEN; i++) {
         rho_history[i] = 0;
@@ -749,8 +715,6 @@ void loop() {
     // READ) only readings that agree with it count.
     FrameMsg frame;
     bool fresh = readFrame(frame);
-    if (fresh) last_message_time = t;
-    checkI2C(t);
     bool chose = false;
     Candidate best;
     if (fresh) {
@@ -922,8 +886,7 @@ void loop() {
         // The turn need not be precise: it ends this close to its target and
         // the robot coasts on with the motors off, then looks (LOOK)
         if (stage == TURN) {
-            bool close_enough = fabs(phi_target - phi) < TURN_DONE_TOL_DEG * DEG && rho_done &&
-                                fabs(rho_target - rho) < 0.01;
+            bool close_enough = fabs(phi_target - phi) < TURN_DONE_TOL_DEG * DEG;
             bool timed_out = profile_done_time >= 0 && t - profile_done_time >= SETTLE_TIMEOUT_S;
             if (close_enough || timed_out) stop_now = true;
         }

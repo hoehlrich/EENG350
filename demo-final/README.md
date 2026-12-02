@@ -46,7 +46,7 @@ New for the final demo:
 | face | 2 | Turns toward the chosen marker | It is within 5° of straight ahead |
 | approach | 3 | Drives at it, steering as new readings arrive, and counts the arrow readings | It is `STOP_DISTANCE_FT` (1.0 ft) from the marker |
 | read | 4 | Only if the arrow wasn't read: backs up 0.25 m and looks again | The look is over |
-| turn | 5 | Turns toward where the next marker should be, and backs up 10 cm (clearance from this card, which the robot drives past next) | Within 10° of the aim; it coasts the rest |
+| turn | 5 | Turns in place toward where the next marker should be | Within 10° of the aim; it coasts the rest |
 | look | 6 | Looks at the aim, then 25° to each side; if nothing is found, searches counter-clockwise (2 turns at most) | A marker passes the checks |
 | done | 7 | Motors off | |
 
@@ -128,6 +128,14 @@ to stop it, or `q` + Enter to quit.
 
 `run.py` needs pyserial (`pip install pyserial`) and arduino-cli with the
 `arduino:avr` core.
+
+**The Pi's I2C clock must be 50 kHz.** `/boot/firmware/config.txt` must have
+`dtparam=i2c_arm_baudrate=50000`; it is set on the group's Pi (Dec 2). At
+the default 100 kHz the Arduino's I2C locked up a second or two into runs,
+and nothing got through until a reset (the robot then searches forever
+while the camera can see the marker). At 50 kHz a full run had no lockups.
+To check the clock, run
+`od -An -tu4 --endian=big /proc/device-tree/soc/i2c@7e804000/clock-frequency`.
 
 ## Before the demo (things the simulator can't check)
 

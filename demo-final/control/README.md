@@ -51,10 +51,9 @@ picture was taken. A candidate can be chosen if all of these hold:
 
 The nearest acceptable one in a frame wins.
 
-- **Why "from where it stopped":** the robot backs up 10 cm while it turns,
-  and the rules' 5 ft promise is about where it stopped. Measured from the
-  backed-up position, a marker just over 5 ft away read as the next one in
-  the simulator.
+- **Why "from where it stopped":** the rules' 5 ft promise is about where it
+  stopped, and the robot may have moved a little since: the turn, or READ's
+  backing up.
 - **Why the Pi sends several markers:** the right one can be picked out of a
   frame that also holds the card just left or a farther card.
 
@@ -96,11 +95,6 @@ figure, that is where the next marker is.
   line, because the robot comes from the previous stop point, not the
   previous marker. Two such legs in a row can put the next marker outside the
   camera's 26° / 32° view.
-- **The backup:** while turning, the robot also backs up `TURN_BACKUP_M`
-  (10 cm), at no cost in time. The next marker lies along the line of the
-  card just reached, so the robot drives off past that card's edge, and the
-  backup gives it room. More than about 10 cm backs into the card before on
-  short legs.
 
 **LOOK** happens after the turn:
 
@@ -125,14 +119,6 @@ arrives 0.35 s after it stops.
   present speed, so it never slowed down, and in the simulator the robot
   drove into the card. Demo 2 got away with it because its home-printed
   markers read long.
-- **I2C lockups:** if no message has arrived from the Pi for `I2C_SILENT_S`
-  (0.5 s), the sketch turns its I2C off and on and prints
-  `# no camera messages ... restarted I2C`. The Pi sends a message every
-  frame, even with no marker in view, so silence means trouble. On the robot
-  (Dec 2) the link locked up 1 to 2 s into two runs, and nothing got through
-  until the Arduino was reset, so the robot searched forever while the camera
-  could see the marker. The simulator can lock it up on purpose:
-  `run_sim.py i2c_lockups=2` does it every 2 s.
 - **Driver faults** are forgotten after `FAULT_MEMORY_S` (10 s), so a few
   transient faults over a long run don't leave the motors off.
 - **Go and stop:** the sketch waits for `g` on the USB serial port
@@ -188,7 +174,10 @@ The `stop` variant instead turns 90° from the way the robot came and points
 each card at it. The next marker then often sits behind the plane of the
 card just reached.
 
-**Results** with the values in the sketch (Dec 2):
+**Results** (Dec 2). These were measured while the sketch still backed up
+10 cm during each turn at a marker. That backup has since been taken out:
+on the robot it plainly wasn't needed. See "Clearance" below for what that
+changes in the simulator.
 
 | Courses | First try | Within 2 restarts | Notes |
 |---------|-----------|-------------------|-------|
@@ -199,10 +188,23 @@ card just reached.
 | 300 with half the frames missed, 20% wrong arrows, wheel base ±1 cm or delay jitter doubled | 98–100% | 100% | |
 | 300, `stop` variant | 85% | 92% | Hits the card just reached as it drives off |
 
-**Clearance.** In the figure-style courses the robot passes the card just
-reached with 0.5 cm at the closest; 10% of runs come within 3 cm. That
-depends on the outline above. **Measure the real robot** (center of the
-wheels to its front, back and widest side) and run
+**Clearance.** Without the backup, the robot drives off past the card it
+just reached with little room to spare. The next marker lies along that
+card's line, so whether it clears the card depends on how wide the robot is,
+which hasn't been measured. Figure-style courses, first tries, by the
+simulated robot's half-width (center of the wheels to its widest side):
+
+| `robot_half_width` | First try | Closest to a card |
+|--------------------|-----------|-------------------|
+| 0.20 m (the simulator's default, a guess) | 65% of 500 | touching |
+| 0.18 m | 97% of 300 | touching |
+| 0.16 m | 100% of 300 | 1.1 cm (10% of runs within 2.4 cm) |
+| 0.14 m | 100% of 300 | 3.1 cm |
+
+On the robot (Dec 2, 6 markers) it didn't touch anything, which suggests
+the real half-width is under 0.18 m. **Measure the real robot** (center of
+the wheels to its front, back and widest side), set the defaults in
+`sim_main.cpp` to match, and run
 `python3 run_sim.py robot_front=... robot_back=... robot_half_width=...`.
 
 The simulator can't check wheel slip, the real camera, the lighting or the
