@@ -34,10 +34,10 @@ New for the final demo:
   within 5.1 ft of where the robot stopped and isn't one already reached.
 - **Following it:** once one is chosen, readings that don't agree with it
   (within 10° and 0.4 m) are ignored.
-- **The turn at each marker** isn't a plain 90°. The robot aims at where the
-  next marker should be: 3.5 ft out, at right angles to the line from the
-  previous marker. Turning 90° from the heading the robot happened to arrive
-  on can leave the next marker outside the camera's 58° view.
+- **The turn at each marker** is 90° from the heading the robot arrived on,
+  finished by the controller. With `TURN_TO_PATH = true` it instead aims at
+  where the next marker is on a course laid out like the instructions'
+  figure; see [`control/README.md`](control/README.md) for which to use.
 
 | Stage | Number | What the robot does | Ends when |
 |-------|--------|---------------------|-----------|
@@ -46,8 +46,8 @@ New for the final demo:
 | face | 2 | Turns toward the chosen marker | It is within 5° of straight ahead |
 | approach | 3 | Drives at it, steering as new readings arrive, and counts the arrow readings | It is `STOP_DISTANCE_FT` (1.0 ft) from the marker |
 | read | 4 | Only if the arrow wasn't read: backs up 0.25 m and looks again | The look is over |
-| turn | 5 | Turns in place toward where the next marker should be | Within 10° of the aim; it coasts the rest |
-| look | 6 | Looks at the aim, then 25° to each side; if nothing is found, searches counter-clockwise (2 turns at most) | A marker passes the checks |
+| turn | 5 | Turns 90° in place the way the arrow points | Within 2° and stopped |
+| look | 6 | Looks straight ahead, then 25° to each side; if nothing is found, searches counter-clockwise (2 turns at most) | A marker passes the checks |
 | done | 7 | Motors off | |
 
 The run ends on a card with no arrow (from the 5th marker on), after the 8th
@@ -156,6 +156,6 @@ To check the clock, run
 5. **Stopping distance:** run one marker and measure the center of the
    wheels to the marker. The simulator stops at about 0.9 ft.
    - **Clearly less than 0.8 ft:** the camera delay is longer than
-     `CAMERA_LATENCY_MS` (350). Raise it.
+     `CAMERA_LATENCY_MS` (150, measured from the logs on Dec 2). Raise it.
    - **More than 1.1 ft:** the delay is shorter than that. Lower it.
 6. **Then a two-marker path, then a full one.**

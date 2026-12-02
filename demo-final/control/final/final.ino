@@ -9,9 +9,8 @@
  *   APPROACH  drive until the center of rotation is STOP_DISTANCE_FT from it,
  *             tallying the arrow beside it on the way
  *   READ      only if the arrow wasn't read: back up a little and look again
- *   TURN      turn toward where the next marker should be (left or right as
- *             the arrow says, aimed using the positions of the markers so far)
- *   LOOK      coast to a stop, look; if nothing, look 25 deg to each side;
+ *   TURN      turn 90 deg the way the arrow points
+ *   LOOK      once still, look; if nothing, look 25 deg to each side;
  *             if still nothing, fall back to a counter-clockwise search
  * and stops (DONE) at a card with no arrow, after MAX_PATH markers, or when
  * nothing more can be found.
@@ -69,8 +68,10 @@ const int   DEFAULT_TURN     = 1;        // turn to make if the arrow can't be r
 const float CAMERA_OFFSET_M = 0.13;      // lens ahead of the line between the wheels (measured)
 const float CAMERA_SIDE_M   = 0.0;       // lens to the left of the center line (negative = right)
 // How old a reading is when it gets here (exposure + processing + I2C),
-// measured about 350 ms with demo2.py on the robot (Nov 12)
-const unsigned long CAMERA_LATENCY_MS = 350;
+// measured about 150 ms with final.py on the robot (Dec 2, from the logs of
+// 18 approaches: 0.11 to 0.18 s). Demo 2's 350 ms made the robot place every
+// marker 11 to 14 cm too close, so it stopped that much short
+const unsigned long CAMERA_LATENCY_MS = 150;
 // A reading is ignored if the robot turned faster than this at any time
 // between just before the picture was taken and now: paired with the wrong
 // heading it would point the robot the wrong way
@@ -89,9 +90,12 @@ const float SEARCH_PHI_ACCEL = 18.0;     // rad/s^2: a 45 deg step takes about 0
 const float SEARCH_STEP_DEG = 45.0;      // the camera sees about 58 deg, so 45 deg steps overlap
 const float SETTLE_DEG      = 5.0;       // a step counts as done within this of its heading
 const float SWEEP_DEG       = 25.0;      // after a turn: look at the aim, then this far to each side
-const float AIM_LEG_FT      = 3.5;       // aim the turn at a point this far past the marker (see TURN)
-const float COAST_RATE      = 0.2;       // rad/s: after a turn, coast with the motors off until this slow
-const float COAST_MAX_S     = 0.5;
+// The turn at a marker: false = 90 deg from the heading the robot arrived on.
+// true = toward a point AIM_LEG_FT past the marker, at right angles to the line
+// from the previous marker (where the next marker is on a course laid out as
+// in the instructions' figure; usually 60 to 90 deg)
+const bool  TURN_TO_PATH    = false;
+const float AIM_LEG_FT      = 3.5;
 const int   FALLBACK_STEPS  = 16;        // a lost search after the first marker gives up after 2 turns
 
 // Which markers may be chosen as the next one. The rules promise the next
@@ -116,7 +120,7 @@ const int   NONE_MIN_VOTES  = 6;         // "no arrow" readings to believe the p
 const float READ_BACKUP_M   = 0.25;      // arrow unknown at the stop: back up this far (the marker drops
                                          // out of the bottom of the picture closer than ~0.3 m) and look again
 const float READ_LOOK_S     = 0.8;
-const float TURN_DONE_TOL_DEG = 10.0;    // the turn ends this close to its target; the robot coasts the rest
+const float TURN_DONE_TOL_DEG = 2.0;     // the turn ends this close to its target (and nearly stopped)
 // Each reading of the chosen marker moves its estimated position this
 // fraction of the way to the new reading (averaging out the camera's noise)
 const float MARKER_SMOOTH   = 0.35;
@@ -189,7 +193,7 @@ struct Candidate {          // one reading, in odometry coordinates
     uint8_t arrow;
 };
 enum Stage { WAIT, SEARCH, FACE, APPROACH, READ, TURN, LOOK, DONE };   // printed as 0 to 7
-enum LookState { MOVING, HOLDING, LOOKING, COASTING };
+enum LookState { MOVING, HOLDING, LOOKING };
 
 volatile uint8_t rx_payload[sizeof(FrameMsg)];      // newest valid message
 volatile bool rx_new = false;
@@ -526,14 +530,6 @@ void beginRun(float t) {
 // it is (HOLDING) until it is still, then looks for the camera delay plus
 // look_s (LOOKING). Returns true once, when the look is over.
 bool lookStep(float t, float look_s) {
-    if (look_state == COASTING) {
-        if (stillNow(COAST_RATE) || t - look_since > COAST_MAX_S) {
-            holdHere();
-            look_state = HOLDING;
-            look_since = t;
-        }
-        return false;
-    }
     if (look_state == MOVING) {
         bool there = profileDone(phi_prof, phi_target) && profileDone(rho_prof, rho_target) &&
                      fabs(phi_target - phi) < SETTLE_DEG * DEG;
@@ -583,19 +579,20 @@ void decide(float t) {
         printEvent(F("arrow unsure, guessing at"), t);
     }
 
-    // Aim at a point AIM_LEG_FT along the perpendicular from this marker to
-    // the line the path came in on, so the next marker sits near the middle of
-    // the picture whatever the leg lengths (turning 90 deg from the heading
-    // that faced this marker can put it outside the field of view)
     turn_dir = turn;
-    float mk_x = visited_x[reached - 1], mk_y = visited_y[reached - 1];
-    float course = marker_phi;
-    if (reached >= 2) course = atan2(mk_y - visited_y[reached - 2], mk_x - visited_x[reached - 2]);
-    float perp = course + turn * PI / 2;
-    float ax = mk_x + AIM_LEG_FT * FT * cos(perp);
-    float ay = mk_y + AIM_LEG_FT * FT * sin(perp);
-    float rel = wrapPi(atan2(ay - y, ax - x) - phi);
-    if (rel * turn < 30 * DEG) rel = turn * PI / 2;     // odd geometry: plain 90 deg turn
+    float rel = turn * PI / 2;
+    if (TURN_TO_PATH) {
+        // Aim at a point AIM_LEG_FT along the perpendicular from this marker
+        // to the line the path came in on
+        float mk_x = visited_x[reached - 1], mk_y = visited_y[reached - 1];
+        float course = marker_phi;
+        if (reached >= 2) course = atan2(mk_y - visited_y[reached - 2], mk_x - visited_x[reached - 2]);
+        float perp = course + turn * PI / 2;
+        float ax = mk_x + AIM_LEG_FT * FT * cos(perp);
+        float ay = mk_y + AIM_LEG_FT * FT * sin(perp);
+        rel = wrapPi(atan2(ay - y, ax - x) - phi);
+        if (rel * turn < 30 * DEG) rel = turn * PI / 2;     // odd geometry: plain 90 deg turn
+    }
     aim_phi = phi + rel;
     holdHere();
     phi_target = aim_phi;
@@ -769,7 +766,6 @@ void loop() {
     if (stage == LOOK) {
         phi_speed = SEARCH_PHI_DOT;
         phi_accel = SEARCH_PHI_ACCEL;
-        if (look_state == COASTING) motors_off = true;
         if (chose) {
             startLeg(best, t);
         } else if (lookStep(t, LOOK_S)) {
@@ -883,10 +879,10 @@ void loop() {
         if (freeze_rho && rho_done) integral_rho -= e_rho * dt;
         if (freeze_phi && phi_done) integral_phi -= e_phi * dt;
 
-        // The turn need not be precise: it ends this close to its target and
-        // the robot coasts on with the motors off, then looks (LOOK)
+        // The turn ends once the reference has stopped and the robot is this
+        // close to its target. It keeps holding the target while it looks (LOOK)
         if (stage == TURN) {
-            bool close_enough = fabs(phi_target - phi) < TURN_DONE_TOL_DEG * DEG;
+            bool close_enough = phi_done && fabs(phi_target - phi) < TURN_DONE_TOL_DEG * DEG;
             bool timed_out = profile_done_time >= 0 && t - profile_done_time >= SETTLE_TIMEOUT_S;
             if (close_enough || timed_out) stop_now = true;
         }
@@ -894,11 +890,9 @@ void loop() {
 
     if (stop_now) {
         startStage(LOOK);
-        look_state = COASTING;
+        look_state = HOLDING;           // the target stays aim_phi
         look_since = t;
         look_idx = 0;
-        VL = 0;
-        VR = 0;
     }
 
     applyVoltage(0, VL);

@@ -73,7 +73,7 @@ struct Settings {
     double max_range = 2.2;       // m, head-on; less at an angle (x sqrt(cos(view)))
     double card_max_view_deg = 70;// the card must face the camera at least this squarely
     double frame_period = 0.059;  // s (17 frames/s)
-    double latency = 0.35;        // s from picture to message arriving
+    double latency = 0.15;        // s from picture to message arriving (measured Dec 2 from run logs)
     double latency_jitter = 0.03; // s
     double blur_limit = 0.3;      // rad/s, nothing detected while turning faster
     double detect_miss = 0.1;     // chance a marker in view is missed in a frame
