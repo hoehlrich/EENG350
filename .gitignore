@@ -9,3 +9,7 @@ __pycache__/
 
 # Frames saved by demo-2/vision/tests/synthetic_test.py --save
 demo-2/vision/tests/frames/
+
+# Final demo: run.py session logs, synthetic_test.py --save frames
+demo-final/logs/
+demo-final/vision/tests/frames/
