@@ -145,14 +145,18 @@ const float Kp_rho = 3.0;                // (m/s) per m
 const float Ki_rho = 2.0;                // (m/s) per m*s
 const float Kp_phi = 4.0;                // (rad/s) per rad
 const float Ki_phi = 2.0;                // (rad/s) per rad*s
-const float RHO_DOT_LIMIT = 1.125;       // limit on rho_dot_d [m/s], 1.5 x MAX_RHO_DOT
+const float RHO_DOT_LIMIT = 1.5;         // limit on rho_dot_d [m/s], 1.5 x MAX_RHO_DOT
 const float PHI_DOT_LIMIT = 6.75;        // limit on phi_dot_d [rad/s], 1.5 x SEARCH_PHI_DOT
-// Reference profiles (Demo 2's final speeds)
-const float MAX_RHO_DOT = 0.75;          // m/s
-const float RHO_ACCEL   = 1.35;          // m/s^2
+// Reference profiles. Driving straight is faster than Demo 2's 0.75 m/s and
+// 1.35 m/s^2 (Dec 2): at 0.75 m/s the robot already needed about 5.8 V of the
+// 6 V cap, and most legs are short enough that the robot spends them
+// speeding up and slowing down, so the acceleration matters as much as the
+// top speed. Turning is Demo 2's
+const float MAX_RHO_DOT = 1.0;           // m/s
+const float RHO_ACCEL   = 2.0;           // m/s^2
 const float MAX_PHI_DOT = 2.25;          // rad/s, turning to face a marker and the turn at a marker
 const float PHI_ACCEL   = 4.5;           // rad/s^2
-const float MAX_VOLTAGE = 6.0;           // V, cap on each wheel
+const float MAX_VOLTAGE = 7.5;           // V, cap on each wheel (1.0 m/s needs about 7 V; the battery is 8 V)
 const float RHO_TOL = 0.003;             // m, deadband
 const float PHI_TOL = 0.017;             // rad, deadband
 const float SETTLE_TIMEOUT_S = 3.0;      // a turn ends this long after its reference, whatever the robot does

@@ -44,7 +44,7 @@ New for the final demo:
 | wait | 0 | Nothing, motors off | `g` arrives on the USB serial port (`run.py`, Enter) |
 | search | 1 | First marker: turns counter-clockwise in 45° steps, looking while still | A marker passes the checks above |
 | face | 2 | Turns toward the chosen marker | It is within 5° of straight ahead |
-| approach | 3 | Drives at it, steering as new readings arrive, and counts the arrow readings | It is `STOP_DISTANCE_FT` (1.0 ft) from the marker |
+| approach | 3 | Drives at it, steering as new readings arrive, and counts the arrow readings | It is `STOP_DISTANCE_FT` (1.33 ft) from the marker |
 | read | 4 | Only if the arrow wasn't read: backs up 0.25 m and looks again | The look is over |
 | turn | 5 | Turns 90° in place the way the arrow points | Within 2° and stopped |
 | look | 6 | Looks straight ahead, then 25° to each side; if nothing is found, searches counter-clockwise (2 turns at most) | A marker passes the checks |
@@ -154,8 +154,9 @@ To check the clock, run
    same way: it must say `L` or `R` and never `N`. A false `N` from the 5th
    marker on ends the run early.
 5. **Stopping distance:** run one marker and measure the center of the
-   wheels to the marker. The simulator stops at about 0.9 ft.
-   - **Clearly less than 0.8 ft:** the camera delay is longer than
-     `CAMERA_LATENCY_MS` (150, measured from the logs on Dec 2). Raise it.
-   - **More than 1.1 ft:** the delay is shorter than that. Lower it.
+   wheels to the marker. The simulator stops at about 1.24 ft. It must be
+   under 1.5 ft for the marker to count.
+   - **More than 1.4 ft:** lower `STOP_DISTANCE_FT` (1.33).
+   - **Very different from one marker to the next:** the camera delay isn't
+     `CAMERA_LATENCY_MS` (150, measured from the logs on Dec 2).
 6. **Then a two-marker path, then a full one.**

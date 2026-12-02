@@ -87,30 +87,37 @@ with the first marker's arrow.
 
 **The turn** is 90° from the heading the robot arrived on, the way the arrow
 points. The controller finishes it (within `TURN_DONE_TOL_DEG`, 2°, and
-stopped) and holds that heading while the robot looks.
+stopped) and holds that heading while the robot looks. That is what the
+instructions promise: "the markers will be placed in a pattern such that the
+following marker can be found if the robot turns 90 degrees in the direction
+indicated by the arrow." On the group's practice course, laid out that way,
+the next marker was nearly straight ahead after every turn (Dec 2).
 
-`TURN_TO_PATH = true` turns instead toward a point `AIM_LEG_FT` (3.5 ft) from
-the marker just reached, at right angles to the line from the previous
-marker (on the first leg, to the heading that faced it). Those turns are
-usually 60° to 90°. Which one works depends on how the course is laid out;
-in the simulator (Dec 2, 300 courses, 0.16 m half-width):
+`TURN_TO_PATH = true` is the fallback for a course laid out like the
+instructions' figure instead, with the lines from marker to marker at right
+angles. It turns toward a point `AIM_LEG_FT` (3.5 ft) from the marker just
+reached, at right angles to the line from the previous marker (on the first
+leg, to the heading that faced it); those turns are usually 60° to 90°. In
+the simulator (Dec 2, 300 courses, 0.16 m half-width, 1.33 ft stop):
 
 | Course layout | 90° turns | `TURN_TO_PATH` |
 |---|---|---|
-| As in the instructions' figure: marker to marker lines at right angles (`--variant marker`) | 65% first tries: skips | 100% |
-| The next marker 90° from where the robot stopped, card facing it (`--variant stop`) | 100% | 38%: hits |
+| As the instructions' text says: the next marker 90° from the way the robot came (`--variant turn`, the default) | 94% first tries, 97% within 2 restarts | 48%: hits and skips |
+| As the instructions' figure: marker to marker lines at right angles (`--variant marker`) | 46%: skips | 100% |
 
 - **Why 90° turns skip on the figure's layout:** the robot comes from the
-  previous stop point, not the previous marker. Its heading is therefore up
-  to atan(1 ft / leg) ≈ 27° off the marker line. After a 90° turn the next
-  marker can be just outside the camera's 26° / 32° view while a later one
-  under 5 ft is in it, and the robot heads for that one.
-- **Why `TURN_TO_PATH` hits on the other layout:** the next marker is behind
-  the plane of the card just reached, and the robot clips that card.
-- **On the robot:** both worked on the group's practice course (Dec 2), the
-  aim in two full runs.
-
-Set it to match how the course on the day is laid out.
+  previous stop point, not the previous marker, so its heading is up to
+  atan(1 ft / leg) ≈ 27° off the marker line. After a 90° turn the next
+  marker can be outside the camera's 26° / 32° view while a later one under
+  5 ft is in it, and the robot heads for that one.
+- **Why `TURN_TO_PATH` fails on the text's layout:** the next marker is often
+  behind the plane of the card just reached, and the robot clips that card.
+- **The 6% that fail with 90° turns** are mostly skips: a later marker
+  under 5 ft is in view as well as the next one, and the robot takes the
+  nearer of the two. The simulated course maker guesses where the robot
+  stops (0.7 to 1.4 ft short of each marker), so its "other markers over
+  5 ft" can be wrong by a foot from where the robot really stops. Real
+  courses are probably kinder.
 
 **LOOK** happens after the turn:
 
@@ -161,7 +168,7 @@ stopped that much short.
 cd tests/host_sim
 python3 run_sim.py                          # 100 random courses, up to 2 restarts each
 python3 run_sim.py --courses 300 --others 2 # with 2 markers that aren't in the path, just over 5 ft away
-python3 run_sim.py --variant stop           # a harder layout (below)
+python3 run_sim.py --variant marker         # the figure's layout (below)
 python3 run_sim.py --seed 17 --show         # one course: the layout and the sketch's event lines
 python3 run_sim.py latency=0.45             # a camera slower than the sketch thinks
 python3 run_sim.py AIM_LEG_FT=3 SWEEP_DEG=20     # try other constants (the file isn't changed)
@@ -185,20 +192,23 @@ python3 run_sim.py --message-test           # final.py's bytes through final.ino
 **The courses** (`course.py`). 5 to 8 markers in 15 ft × 15 ft:
 
 - legs of 2 to 4.8 ft;
-- each turn 90° ± 5° from the line from the previous marker, with cards
-  facing the previous marker ± 10°, as in the instructions' figure;
+- by default (`--variant turn`), as the instructions' text says: each next
+  marker 90° ± 5° from the way the robot came, measured from where the
+  course maker thinks it stops (0.7 to 1.4 ft short of the marker, a
+  different guess each time), with each card facing where the robot comes
+  from ± 10°;
+- `--variant marker`, as the instructions' figure: each turn 90° ± 5° from
+  the line from the previous marker, with cards facing the previous
+  marker ± 10°;
 - only layouts that keep the rules' promises: from the start, no other
   marker within 5.3 ft; after each turn, no other marker in view within
   5.3 ft.
 
-The `stop` variant instead turns 90° from the way the robot came and points
-each card at it. The next marker then often sits behind the plane of the
-card just reached.
-
-**Results** (Dec 2). These were measured with earlier settings: the path aim
-(`TURN_TO_PATH`), a 10 cm backup during each turn, and a 0.35 s camera delay
-in both the sketch and the simulator. The table under "The turn" has
-results with the current settings.
+**Results** (Dec 2). These were measured with earlier settings on the
+figure's layout (then the default): the path aim (`TURN_TO_PATH`), a 10 cm
+backup during each turn, a 1.0 ft stop and a 0.35 s camera delay in both the
+sketch and the simulator. The table under "The turn" has results with the
+current settings.
 
 | Courses | First try | Within 2 restarts | Notes |
 |---------|-----------|-------------------|-------|
@@ -207,7 +217,7 @@ results with the current settings.
 | 300 with 0.45 s camera delay (sketch assumes 0.35) | 90% | 96% | Stops about 10 cm short and clips cards: measure the delay |
 | 300 with distances reading 5% short | 92% | 94% | Accepts markers just over 5 ft: check distances on the real cards |
 | 300 with half the frames missed, 20% wrong arrows, wheel base ±1 cm or delay jitter doubled | 98–100% | 100% | |
-| 300, `stop` variant | 85% | 92% | Hits the card just reached as it drives off |
+| 300, laid out as the text says (then called `stop`) | 85% | 92% | Hits the card just reached as it drives off |
 
 **Clearance.** Without the backup, the robot drives off past the card it
 just reached with little room to spare. The next marker lies along that
